@@ -1,0 +1,476 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Hisaab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a working ledger. Summary strip on top, inputs on the left, live results (who pays whom, balances, history) on the right. */
+:root {
+  --bg: #F1F5F4;
+  --surface: #FFFFFF;
+  --ink: #12231E;
+  --muted: #566B64;
+  --line: #D8E2DE;
+  --accent: #0D6B5B;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E1F0EC;
+  --pos: #0C7A4D;
+  --neg: #B1432D;
+  --mark: #F2B632;
+  --av-l: 82%;
+  --av-fg: #12231E;
+  --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --body: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B1613; --surface: #12211D; --ink: #E5F0EC; --muted: #93A9A2; --line: #223731;
+    --accent: #43C5A9; --accent-ink: #04201A; --accent-soft: #163029;
+    --pos: #52D393; --neg: #F28D74; --mark: #F2B632; --av-l: 30%; --av-fg: #E5F0EC;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B1613; --surface: #12211D; --ink: #E5F0EC; --muted: #93A9A2; --line: #223731;
+  --accent: #43C5A9; --accent-ink: #04201A; --accent-soft: #163029;
+  --pos: #52D393; --neg: #F28D74; --mark: #F2B632; --av-l: 30%; --av-fg: #E5F0EC;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; }
+.brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brand h1 { font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.brand h1 small { font-family: var(--body); font-size: 1rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.brand p { margin: 6px 0 0; color: var(--muted); max-width: 46ch; }
+.group-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 300px; }
+.label { font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+input[type="text"], input[type="number"], input[type="search"], select {
+  width: 100%; min-width: 0; padding: 10px 12px; border-radius: 8px;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+}
+input::placeholder { color: var(--muted); opacity: 0.8; }
+input:focus-visible, select:focus-visible { border-color: var(--accent); outline-offset: 0; }
+
+/* summary strip */
+.strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat .v { font-family: var(--mono); font-weight: 500; font-size: clamp(1.15rem, 3.8vw, 1.7rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat.hero { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.stat.hero .label { color: inherit; opacity: 0.85; }
+
+/* banner */
+.banner { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px dashed var(--accent); }
+.banner[hidden] { display: none !important; }
+.banner span { min-width: 0; }
+
+/* two column */
+.cols { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 880px) { .cols { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); } }
+.stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.card h2 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
+.card .sub { margin: -8px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+.btn { cursor: pointer; border: 1.5px solid var(--line); background: var(--surface); padding: 9px 14px; border-radius: 8px; font-weight: 700; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.small { padding: 5px 10px; font-size: 0.85rem; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--neg); border-color: transparent; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* people */
+.add-row { display: flex; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.person { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.person .nm { font-weight: 500; }
+.person button { border: 0; background: transparent; cursor: pointer; color: var(--muted); font-size: 1.05rem; line-height: 1; padding: 2px 6px; border-radius: 999px; }
+.person button:hover:not(:disabled) { color: var(--neg); }
+.person button:disabled { opacity: 0.3; cursor: not-allowed; }
+.av { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 0.78rem; font-weight: 700; background: hsl(var(--h) 55% var(--av-l)); color: var(--av-fg); }
+
+/* form */
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 420px) { .row2 { grid-template-columns: minmax(0, 1fr); } }
+.amt { position: relative; }
+.amt span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-family: var(--mono); }
+.amt input { padding-left: 28px; font-family: var(--mono); }
+.split { display: flex; flex-wrap: wrap; gap: 8px; }
+.split label { cursor: pointer; }
+.split input { position: absolute; opacity: 0; pointer-events: none; }
+.split .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 500; }
+.split input:checked + .pill { background: var(--accent-soft); border-color: var(--accent); }
+.split input:checked + .pill::before { content: "\2713"; color: var(--accent); font-weight: 700; }
+.split input:focus-visible + .pill { outline: 3px solid var(--accent); outline-offset: 2px; }
+.hint { color: var(--muted); font-size: 0.85rem; min-height: 1.3em; }
+.hint.err { color: var(--neg); }
+
+/* settle */
+.pay { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pay:first-child { border-top: 0; padding-top: 0; }
+.pay .who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pay .who b { font-weight: 700; }
+.arrow { color: var(--accent); font-weight: 700; }
+.pay .amt-out { font-family: var(--mono); font-weight: 500; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.square { padding: 14px; border-radius: 10px; background: var(--accent-soft); font-weight: 500; }
+.settle-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* balances */
+.bal { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.bal .nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bal .nm span:last-child { overflow-wrap: anywhere; }
+.track { position: relative; height: 10px; border-radius: 6px; background: var(--bg); }
+.track::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--line); }
+.fill { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+.fill.pos { left: 50%; background: var(--pos); }
+.fill.neg { right: 50%; background: var(--neg); }
+.bal .v { font-family: var(--mono); font-size: 0.9rem; text-align: right; font-variant-numeric: tabular-nums; min-width: 6.5rem; }
+.bal .v.pos { color: var(--pos); }
+.bal .v.neg { color: var(--neg); }
+.bal .v small { display: block; font-family: var(--body); color: var(--muted); font-size: 0.72rem; }
+@media (max-width: 460px) { .bal { grid-template-columns: minmax(0, 1fr) auto; } .bal .track { grid-column: 1 / -1; order: 3; } }
+
+/* expenses */
+.exp { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.exp:first-child { border-top: 0; padding-top: 0; }
+.exp .t { font-weight: 700; overflow-wrap: anywhere; }
+.exp .m { color: var(--muted); font-size: 0.85rem; }
+.exp .a { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); padding: 6px 0; }
+
+footer { color: var(--muted); font-size: 0.85rem; }
+@media (prefers-reduced-motion: no-preference) { .fill { transition: width 0.3s ease; } .btn { transition: border-color 0.15s, filter 0.15s; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Hisaab <small>हिसाब</small></h1>
+      <p>Add what everyone paid. Get the fewest payments that make the whole group even.</p>
+    </div>
+    <div class="group-name">
+      <label class="label" for="group">Group or trip</label>
+      <input type="text" id="group" maxlength="60" placeholder="Goa trip, Flat rent, Office lunch">
+    </div>
+  </header>
+
+  <section class="strip" aria-label="Summary">
+    <div class="stat"><span class="label">Total spent</span><span class="v" id="s-total">₹0</span></div>
+    <div class="stat"><span class="label">Share per person</span><span class="v" id="s-avg">₹0</span></div>
+    <div class="stat hero"><span class="label">Payments to settle</span><span class="v" id="s-pay">0</span></div>
+  </section>
+
+  <div class="banner" id="banner" hidden>
+    <span>You are looking at example data for a shared flat. Add your own people and expenses, or start fresh.</span>
+    <button class="btn small" id="clear" type="button">Clear examples</button>
+  </div>
+
+  <div class="cols">
+    <div class="stack">
+      <section class="card" aria-labelledby="h-people">
+        <h2 id="h-people">Who is in the group</h2>
+        <form class="add-row" id="person-form" autocomplete="off">
+          <input type="text" id="person-name" maxlength="24" placeholder="Add a name" aria-label="Name of person to add">
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <div class="chips" id="people"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-add">
+        <h2 id="h-add">Add an expense</h2>
+        <form id="exp-form" class="stack" style="gap:14px" autocomplete="off" novalidate>
+          <div class="field">
+            <label class="label" for="e-title">What was it for</label>
+            <input type="text" id="e-title" maxlength="60" placeholder="Dinner, petrol, electricity bill">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label class="label" for="e-amount">Amount</label>
+              <div class="amt"><span>₹</span><input type="number" id="e-amount" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
+            </div>
+            <div class="field">
+              <label class="label" for="e-payer">Paid by</label>
+              <select id="e-payer"></select>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label" id="split-l">Split equally between</span>
+            <div class="split" id="e-split" role="group" aria-labelledby="split-l"></div>
+          </div>
+          <div class="hint" id="e-hint" role="status"></div>
+          <button class="btn primary" type="submit">Add expense</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="h-settle">
+        <h2 id="h-settle">Settle up</h2>
+        <p class="sub" id="settle-sub"></p>
+        <div id="settle"></div>
+        <div class="settle-actions" id="settle-actions" hidden>
+          <button class="btn small" id="copy" type="button">Copy as message</button>
+          <span class="hint" id="copy-hint" role="status"></span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-bal">
+        <h2 id="h-bal">Where everyone stands</h2>
+        <div class="stack" id="balances" style="gap:14px"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-hist">
+        <h2 id="h-hist">Expenses so far</h2>
+        <div id="history"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>Everything stays in this browser. Amounts are shown in rupees and every split is calculated to the paisa, so the numbers always add up.</footer>
+</div>
+
+<script>
+/*LOGIC*/
+function splitAmount(amount, ids) {
+  var n = ids.length, base = Math.floor(amount / n), r = amount - base * n, out = {};
+  ids.forEach(function (id) { out[id] = base + (r > 0 ? 1 : 0); if (r > 0) r--; });
+  return out;
+}
+function balances(people, expenses) {
+  var b = {};
+  people.forEach(function (p) { b[p.id] = 0; });
+  expenses.forEach(function (e) {
+    if (b[e.payer] !== undefined) b[e.payer] += e.amount;
+    var s = splitAmount(e.amount, e.split);
+    Object.keys(s).forEach(function (id) { if (b[id] !== undefined) b[id] -= s[id]; });
+  });
+  return b;
+}
+function settle(b) {
+  var cr = [], dr = [], out = [];
+  Object.keys(b).forEach(function (id) {
+    if (b[id] > 0) cr.push({ id: id, amt: b[id] });
+    else if (b[id] < 0) dr.push({ id: id, amt: -b[id] });
+  });
+  while (cr.length && dr.length) {
+    cr.sort(function (a, c) { return c.amt - a.amt; });
+    dr.sort(function (a, c) { return c.amt - a.amt; });
+    var m = Math.min(cr[0].amt, dr[0].amt);
+    out.push({ from: dr[0].id, to: cr[0].id, amt: m });
+    cr[0].amt -= m; dr[0].amt -= m;
+    if (cr[0].amt === 0) cr.shift();
+    if (dr[0].amt === 0) dr.shift();
+  }
+  return out;
+}
+/*END LOGIC*/
+
+(function () {
+  var KEY = 'hisaab-v1', uid = 0;
+  var $ = function (id) { return document.getElementById(id); };
+  var state = null, splitSel = {};
+
+  function sample() {
+    var p = ['Aarav', 'Meera', 'Kabir', 'Isha'].map(function (n) { return { id: 'p' + (++uid), name: n }; });
+    var ids = p.map(function (x) { return x.id; });
+    function ex(t, rs, pi, sp) { return { id: 'e' + (++uid), title: t, amount: Math.round(rs * 100), payer: p[pi].id, split: sp || ids }; }
+    return {
+      group: 'Flat 4B, October', sample: true, people: p,
+      expenses: [
+        ex('Electricity bill', 2340, 0),
+        ex('Groceries and vegetables', 1860.5, 1),
+        ex('Wi-Fi recharge', 999, 2),
+        ex('Cooking gas cylinder', 1150, 3),
+        ex('Pizza night', 1240, 1, [ids[0], ids[1], ids[2]])
+      ]
+    };
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var s = JSON.parse(raw); if (s && Array.isArray(s.people) && Array.isArray(s.expenses)) return s; }
+    } catch (e) {}
+    return null;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function nextId(prefix) {
+    var max = 0;
+    state.people.concat(state.expenses).forEach(function (o) { var n = parseInt(String(o.id).slice(1), 10); if (n > max) max = n; });
+    return prefix + (Math.max(max, uid) + 1);
+  }
+
+  var nf = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var nf0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+  function inr(p) { return '₹' + (p % 100 === 0 ? nf0.format(p / 100) : nf.format(p / 100)); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pById(id) { return state.people.filter(function (p) { return p.id === id; })[0]; }
+  function hue(name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360; return h; }
+  function avatar(p) { return '<span class="av" style="--h:' + hue(p.name) + '" aria-hidden="true">' + esc(p.name.trim().charAt(0).toUpperCase()) + '</span>'; }
+  function nm(id) { var p = pById(id); return p ? p.name : 'Someone'; }
+
+  function resetSplit() { splitSel = {}; state.people.forEach(function (p) { splitSel[p.id] = true; }); }
+
+  function renderPeople() {
+    var used = {};
+    state.expenses.forEach(function (e) { used[e.payer] = true; e.split.forEach(function (i) { used[i] = true; }); });
+    $('people').innerHTML = state.people.length ? state.people.map(function (p) {
+      return '<span class="person">' + avatar(p) + '<span class="nm">' + esc(p.name) + '</span>' +
+        '<button type="button" data-rm="' + p.id + '" ' + (used[p.id] ? 'disabled title="Has expenses, so cannot be removed"' : 'title="Remove"') +
+        ' aria-label="Remove ' + esc(p.name) + '">×</button></span>';
+    }).join('') : '<span class="empty">Add at least two people to start.</span>';
+  }
+  function renderForm() {
+    var cur = $('e-payer').value;
+    $('e-payer').innerHTML = state.people.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('');
+    if (cur && pById(cur)) $('e-payer').value = cur;
+    $('e-split').innerHTML = state.people.map(function (p) {
+      return '<label><input type="checkbox" data-sp="' + p.id + '"' + (splitSel[p.id] ? ' checked' : '') + '><span class="pill">' + esc(p.name) + '</span></label>';
+    }).join('');
+  }
+  function renderResults() {
+    var total = state.expenses.reduce(function (s, e) { return s + e.amount; }, 0);
+    var n = state.people.length;
+    var b = balances(state.people, state.expenses);
+    var pays = settle(b);
+    $('s-total').textContent = inr(total);
+    $('s-avg').textContent = n ? inr(Math.round(total / n)) : '₹0';
+    $('s-pay').textContent = pays.length;
+    $('banner').hidden = !state.sample;
+
+    // settle
+    if (!state.expenses.length) {
+      $('settle-sub').textContent = '';
+      $('settle').innerHTML = '<div class="empty">Add the first expense and the payments needed will show here.</div>';
+      $('settle-actions').hidden = true;
+    } else if (!pays.length) {
+      $('settle-sub').textContent = '';
+      $('settle').innerHTML = '<div class="square">Everyone is square. Nobody owes anything.</div>';
+      $('settle-actions').hidden = true;
+    } else {
+      var naive = Object.keys(b).filter(function (k) { return b[k] !== 0; }).length - 1;
+      $('settle-sub').textContent = pays.length + (pays.length === 1 ? ' payment clears' : ' payments clear') + ' every balance in the group.';
+      $('settle').innerHTML = pays.map(function (x) {
+        var f = pById(x.from), t = pById(x.to);
+        return '<div class="pay"><span class="who">' + avatar(f) + '<b>' + esc(f.name) + '</b> <span class="arrow" aria-label="pays">→</span> ' + avatar(t) + '<b>' + esc(t.name) + '</b></span><span></span><span class="amt-out">' + inr(x.amt) + '</span></div>';
+      }).join('');
+      $('settle-actions').hidden = false;
+    }
+
+    // balances
+    var maxAbs = 1;
+    Object.keys(b).forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(b[k])); });
+    $('balances').innerHTML = state.people.length ? state.people.map(function (p) {
+      var v = b[p.id] || 0, w = Math.round(Math.abs(v) / maxAbs * 50);
+      var cls = v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+      var lab = v > 0 ? 'gets back' : v < 0 ? 'owes' : 'settled';
+      return '<div class="bal"><span class="nm">' + avatar(p) + '<span>' + esc(p.name) + '</span></span>' +
+        '<div class="track" role="img" aria-label="' + esc(p.name) + ' ' + lab + ' ' + inr(Math.abs(v)) + '">' + (v ? '<div class="fill ' + cls + '" style="width:' + w + '%"></div>' : '') + '</div>' +
+        '<span class="v ' + cls + '">' + (v ? inr(Math.abs(v)) : '₹0') + '<small>' + lab + '</small></span></div>';
+    }).join('') : '<div class="empty">No one yet.</div>';
+
+    // history
+    $('history').innerHTML = state.expenses.length ? state.expenses.slice().reverse().map(function (e) {
+      var all = e.split.length === state.people.length;
+      return '<div class="exp"><div><div class="t">' + esc(e.title) + '</div><div class="m">' + esc(nm(e.payer)) + ' paid · ' +
+        (all ? 'split between all ' + e.split.length : 'split between ' + e.split.map(nm).map(esc).join(', ')) + '</div></div>' +
+        '<span class="a">' + inr(e.amount) + '</span>' +
+        '<button class="btn ghost small" type="button" data-del="' + e.id + '" aria-label="Delete ' + esc(e.title) + '">Delete</button></div>';
+    }).join('') : '<div class="empty">Nothing added yet.</div>';
+  }
+  function renderAll() { $('group').value = state.group || ''; renderPeople(); renderForm(); renderResults(); }
+  function touch() { state.sample = false; }
+
+  $('group').addEventListener('input', function (e) { state.group = e.target.value; save(); });
+
+  $('person-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('person-name').value.trim();
+    if (!v) return;
+    if (state.people.some(function (p) { return p.name.toLowerCase() === v.toLowerCase(); })) { $('e-hint').textContent = v + ' is already in the group.'; $('e-hint').className = 'hint err'; return; }
+    if (state.sample) { state.people = []; state.expenses = []; touch(); }
+    var p = { id: nextId('p'), name: v };
+    state.people.push(p); splitSel[p.id] = true;
+    $('person-name').value = '';
+    $('e-hint').textContent = ''; $('e-hint').className = 'hint';
+    save(); renderPeople(); renderForm(); renderResults();
+    $('person-name').focus();
+  });
+  $('people').addEventListener('click', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-rm');
+    if (!id) return;
+    state.people = state.people.filter(function (p) { return p.id !== id; });
+    delete splitSel[id];
+    save(); renderPeople(); renderForm(); renderResults();
+  });
+  $('e-split').addEventListener('change', function (e) {
+    var id = e.target.getAttribute('data-sp');
+    if (id) splitSel[id] = e.target.checked;
+  });
+
+  $('exp-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var hint = $('e-hint'); hint.className = 'hint err';
+    var title = $('e-title').value.trim();
+    var amt = Math.round(parseFloat($('e-amount').value) * 100);
+    var payer = $('e-payer').value;
+    var ids = state.people.map(function (p) { return p.id; }).filter(function (id) { return splitSel[id]; });
+    if (state.people.length < 2) { hint.textContent = 'Add at least two people first.'; return; }
+    if (!title) { hint.textContent = 'Say what the expense was for.'; $('e-title').focus(); return; }
+    if (!(amt > 0)) { hint.textContent = 'Enter an amount greater than zero.'; $('e-amount').focus(); return; }
+    if (!ids.length) { hint.textContent = 'Pick at least one person to split between.'; return; }
+    state.expenses.push({ id: nextId('e'), title: title, amount: amt, payer: payer, split: ids });
+    touch();
+    $('e-title').value = ''; $('e-amount').value = '';
+    hint.className = 'hint'; hint.textContent = 'Added ' + title + ' for ' + inr(amt) + '.';
+    save(); renderPeople(); renderResults();
+    $('e-title').focus();
+  });
+  $('history').addEventListener('click', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-del');
+    if (!id) return;
+    state.expenses = state.expenses.filter(function (x) { return x.id !== id; });
+    touch(); save(); renderPeople(); renderResults();
+  });
+  $('clear').addEventListener('click', function () {
+    state = { group: '', sample: false, people: [], expenses: [] };
+    resetSplit(); save(); renderAll();
+    $('person-name').focus();
+  });
+
+  $('copy').addEventListener('click', function () {
+    var b = balances(state.people, state.expenses), pays = settle(b);
+    var lines = [(state.group || 'Hisaab') + ': who pays whom'].concat(pays.map(function (x) { return nm(x.from) + ' pays ' + nm(x.to) + ' ' + inr(x.amt); }));
+    var text = lines.join('\n');
+    function done(ok) { $('copy-hint').textContent = ok ? 'Copied. Paste it in your group chat.' : 'Could not copy. Select the payments above and copy them.'; }
+    try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (err) { done(false); }
+  });
+
+  state = load() || sample();
+  resetSplit();
+  renderAll();
+})();
+</script>
+
+</body></html>
